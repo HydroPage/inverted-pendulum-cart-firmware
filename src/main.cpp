@@ -9,8 +9,7 @@ RotaryEncoder encoder(ENC_PIN_1, ENC_PIN_2, RotaryEncoder::LatchMode::TWO03);
 AccelStepper stepper(AccelStepper::DRIVER, STEPPER_STEP_PIN, STEPPER_DIR_PIN);
 
 // Linear Quadratic Regulator gain matrix. u = -Kx
-// const float K[] {-3.162277660168767, -2.4461177687933504, 13.807496884803022, 1.670923325406005};
-const float K[] {-1.0000000000000278, -1.19348872953557, 11.479737279626745, 1.3327856591100424};
+const float K[] {-0.9999999999999619, -1.2753067454688407, 11.106917782163267, 2.61689389497442};
 
 typedef struct
 {
@@ -22,25 +21,15 @@ typedef struct
 
 SystemState X;
 
-void setAcceleration_MPerS2(float acc)
-{
-    // This is a bit exploitative of how the lib works.
-    // This may also be kind of slow. TBD
-    stepper.setAcceleration(metersToSteps(abs(acc)));
-    stepper.moveTo(acc * 999999);
-    // ^^^ arbitrary target, just in the same
-    // direction as given acceleration
-}
-
 // From Euler-Lagrange equations of motion
 float getDesiredAccel_MPerS2()
 {
     static float deltaX = 0;
-    // auto mills = millis();
-    // if (mills % 6000 < 200)
-    //     deltaX = 0.2f;
-    // else if (mills % 3000 < 200)
-    //     deltaX = -0.2f;
+    auto mills = millis();
+    if (mills % 6000 < 200)
+        deltaX = 0.2f;
+    else if (mills % 3000 < 200)
+        deltaX = -0.2f;
     // deltaX = 0.3*sinf(millis() / 500.0f * TWO_PI);
     // Serial.println(deltaX);
 
