@@ -19,6 +19,8 @@
 #define stepsToMeters(st) st / STEPS_PER_M
 
 #define TACTILE_PIN D3
+#define MODE_CHANGE_PIN D4
+#define MODE_LED_PIN D7
 
 // Rotary encoder
 #define ENC_PIN_1 D1  // GREEN WIRE
@@ -31,7 +33,7 @@
 #define IS_STEPPER_INVERTED true
 
 #define THETA_0 PI
-#define ACTUATION_REFRESH_RATE_HZ 1000
+#define ACTUATION_REFRESH_RATE_HZ 1200
 #define ACTUATION_DELAY_MICROS (1000000 / ACTUATION_REFRESH_RATE_HZ)
 
 #define LQR_THRESHOLD_RADS 0.4
