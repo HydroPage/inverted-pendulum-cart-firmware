@@ -1,0 +1,105 @@
+#include <Arduino.h>
+#include <AccelStepper.h>
+#include <RotaryEncoder.h>
+#include "balancer.h"
+
+RotaryEncoder encoder(ENC_PIN_1, ENC_PIN_2, RotaryEncoder::LatchMode::TWO03);
+AccelStepper stepper(AccelStepper::DRIVER, STEPPER_STEP_PIN, STEPPER_DIR_PIN);
+
+void calibratePosition()
+{
+    stepper.setSpeed(metersToSteps(0.1));
+    while (digitalRead(TACTILE_PIN) == HIGH)
+    {
+        stepper.runSpeed();
+        delayMicroseconds(200);
+    }
+    
+    stepper.setCurrentPosition(STEPS_IN_TRACK);
+
+    stepper.setAcceleration(metersToSteps(0.2));
+    stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
+}
+
+IRAM_ATTR void tickEncoder()
+{
+    encoder.tick();
+}
+
+void initializeBalancer()
+{
+    pinMode(TACTILE_PIN, INPUT_PULLUP);
+
+    // Encoder ticking interrupts
+    attachInterrupt(digitalPinToInterrupt(ENC_PIN_1), tickEncoder, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(ENC_PIN_2), tickEncoder, CHANGE);
+
+    stepper.setPinsInverted(IS_STEPPER_INVERTED);
+    stepper.setMaxSpeed(metersToSteps(MAX_SPEED_MPS));
+    calibratePosition();
+}
+
+// From Euler-Lagrange equations of motion
+float getDesiredAccel_MPerS2(float targetX)
+{
+    float u = -(K[0]*(X.x - CENTER_POS_M - targetX) + K[1]*(X.v) + K[2]*(X.theta) + K[3]*(X.omega));
+    return (u + m*g*sinf(X.theta)*cosf(X.theta) - m*L * X.omega*X.omega * sinf(X.theta)) / (M + m*sinf(X.theta)*sinf(X.theta));
+}
+
+inline float clampMag(float val, float maxAbs)
+{
+    return (val > 0) ? min(maxAbs, val) : max(-maxAbs, maxAbs);
+}
+
+inline float wrapPlusMinusPi(float angleRads)
+{
+    angleRads = fmod(angleRads + PI, TWO_PI) - PI;
+    return angleRads + ((angleRads > 0) ? -PI : PI);
+}
+
+void refreshMeasurements(unsigned long deltaTimeMicros)
+{
+    static float lastTheta = THETA_0;
+
+    X.x = stepsToMeters(stepper.currentPosition());
+    X.v = stepsToMeters(stepper.speed());
+    X.theta = wrapPlusMinusPi(encoder.getPosition() / ENCODER_TICKS_PER_REV * TWO_PI);
+    X.omega = (X.theta - lastTheta) * 1000000.0f / deltaTimeMicros;
+
+    lastTheta = X.theta;
+}
+
+void runBalancer()
+{
+    static float desiredVelocity = 0;
+
+    static unsigned long previousMicros = 0;
+    unsigned long now = micros();
+    float deltaTimeMicros = now - previousMicros;
+
+    if (deltaTimeMicros > ACTUATION_DELAY_MICROS)
+    {
+        refreshMeasurements(deltaTimeMicros);
+
+        float distFromCenter = fabs(stepsToMeters(stepper.currentPosition()) - CENTER_POS_M);
+        if (distFromCenter > FREE_SPACE_M / 2)
+        {
+            desiredVelocity = 0;
+            stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
+        }
+        else if (fabs(X.theta) > LQR_THRESHOLD_RADS)
+        {
+            desiredVelocity = 0;
+        }
+        else
+        {
+            desiredVelocity += getDesiredAccel_MPerS2() * deltaTimeMicros / 1000000.0f;
+            desiredVelocity = clampMag(desiredVelocity, MAX_SPEED_MPS);
+        }
+
+        stepper.setSpeed(metersToSteps(desiredVelocity));
+        previousMicros = now;
+    }
+
+    stepper.runSpeed();
+}
