@@ -6,6 +6,16 @@
 RotaryEncoder encoder(ENC_PIN_1, ENC_PIN_2, RotaryEncoder::LatchMode::TWO03);
 AccelStepper stepper(AccelStepper::DRIVER, STEPPER_STEP_PIN, STEPPER_DIR_PIN);
 
+struct SystemState
+{
+  float x;               //      m, +right, far left = 0
+  float v;               //    m/s, +right
+  float theta = THETA_0; //   rads, +CCW,   straight upwards = 0
+  float omega;           // rads/s, +CCW
+};
+
+SystemState X;
+
 void calibratePosition()
 {
     stepper.setSpeed(metersToSteps(0.1));
@@ -48,7 +58,7 @@ float getDesiredAccel_MPerS2(float targetX)
 
 inline float clampMag(float val, float maxAbs)
 {
-    return (val > 0) ? min(maxAbs, val) : max(-maxAbs, maxAbs);
+    return (val > 0) ? min(maxAbs, val) : max(-maxAbs, val);
 }
 
 inline float wrapPlusMinusPi(float angleRads)
@@ -93,7 +103,7 @@ void runBalancer()
         }
         else
         {
-            desiredVelocity += getDesiredAccel_MPerS2() * deltaTimeMicros / 1000000.0f;
+            desiredVelocity += getDesiredAccel_MPerS2(0) * deltaTimeMicros / 1000000.0f;
             desiredVelocity = clampMag(desiredVelocity, MAX_SPEED_MPS);
         }
 
