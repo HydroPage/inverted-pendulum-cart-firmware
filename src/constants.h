@@ -19,8 +19,6 @@
 #define stepsToMeters(st) st / STEPS_PER_M
 
 #define TACTILE_PIN D3
-#define MODE_CHANGE_PIN D4
-#define MODE_LED_PIN D7
 
 // Rotary encoder
 #define ENC_PIN_1 D1  // GREEN WIRE
