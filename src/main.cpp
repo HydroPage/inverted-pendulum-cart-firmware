@@ -30,11 +30,8 @@ float getDesiredAccel_MPerS2()
     return (u + m*g*sinf(X.theta)*cosf(X.theta) - m*L * X.omega*X.omega * sinf(X.theta)) / (M + m*sinf(X.theta)*sinf(X.theta));
 }
 
-void refreshMeasurements()
+void refreshMeasurements(unsigned long deltaTimeMicros)
 {
-    static unsigned long prevTime = 0;
-    unsigned long now = micros();
-    unsigned long deltaTimeMicros = now - prevTime;
     static float lastTheta = THETA_0;
 
     X.x = stepsToMeters(stepper.currentPosition());
@@ -51,7 +48,6 @@ void refreshMeasurements()
     X.omega = (X.theta - lastTheta) * 1000000.0f / deltaTimeMicros;
 
     lastTheta = X.theta;
-    prevTime = now;
 }
 
 void calibratePosition()
@@ -99,7 +95,7 @@ void loop()
 
     if (deltaTimeMicros > ACTUATION_DELAY_MICROS)
     {
-        refreshMeasurements();
+        refreshMeasurements(deltaTimeMicros);
         float accel = 0.0f;
 
         float distFromCenter = fabs(stepsToMeters(stepper.currentPosition()) - CENTER_POS_M);

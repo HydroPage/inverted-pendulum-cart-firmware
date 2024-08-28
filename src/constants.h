@@ -11,8 +11,8 @@
 
     //    cart     encoder  misc
 #define M 0.108f + 0.135f + 0.020f  // Cart mass, kg
-#define m 0.183f / 3                 // Equivalent tip mass, kg
-#define L 0.61f                      // Rod length, m
+#define m 0.183f / 3                // Equivalent tip mass, kg
+#define L 0.61f                     // Rod length, m
 #define g 9.81f                     // m/s^2
 
 #define metersToSteps(m) m * STEPS_PER_M
