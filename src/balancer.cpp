@@ -18,11 +18,11 @@ SystemState X;
 
 void calibratePosition()
 {
-    stepper.setSpeed(metersToSteps(0.1));
+    stepper.setSpeed(metersToSteps(0.2));
     while (digitalRead(TACTILE_PIN) == HIGH)
     {
         stepper.runSpeed();
-        delayMicroseconds(200);
+        yield();
     }
     
     stepper.setCurrentPosition(STEPS_IN_TRACK);
