@@ -61,12 +61,15 @@ IRAM_ATTR void onEncoderPulse()
         X.x = stepsToMeters(stepper.currentPosition());
         X.v = stepsToMeters(stepper.speed());
         X.omega = (X.theta - prevTheta) * 1000000.0f / (now - prevTickMicros);
+
         prevEncoderPos = encoderPos;
         prevTickMicros = now;
 
         // Serial.println(X.omega);
     }
 }
+
+unsigned long lastBalancerTickMicros = 0;
 
 void initializeBalancer()
 {
@@ -79,6 +82,8 @@ void initializeBalancer()
     stepper.setPinsInverted(IS_STEPPER_INVERTED);
     stepper.setMaxSpeed(metersToSteps(MAX_SPEED_MPS));
     calibratePosition();
+
+    lastBalancerTickMicros = micros();
 }
 
 // From Euler-Lagrange equations of motion
@@ -97,9 +102,8 @@ void runBalancer()
 {
     static float desiredVelocity = 0;
 
-    static unsigned long previousMicros = 0;
     unsigned long now = micros();
-    float deltaTimeMicros = now - previousMicros;
+    float deltaTimeMicros = now - lastBalancerTickMicros;
 
     if (deltaTimeMicros > ACTUATION_DELAY_MICROS)
     {
@@ -108,10 +112,23 @@ void runBalancer()
         {
             desiredVelocity = 0;
             stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
+            lastBalancerTickMicros = micros();
+            return;
         }
         else if (fabs(X.theta) > LQR_THRESHOLD_RADS)
         {
-            desiredVelocity = 0;
+            if (digitalRead(TACTILE_PIN) == LOW)
+                desiredVelocity = 0;
+
+            float swingupAccel = 1.0f;
+            if (X.omega * cosf(X.theta) < 0)
+                swingupAccel = -1.0f;
+            
+            // Center bias
+            swingupAccel += 2*(CENTER_POS_M - X.x);
+
+            desiredVelocity += swingupAccel * deltaTimeMicros / 1000000.0f;
+            desiredVelocity = clampMag(desiredVelocity, MAX_SPEED_MPS);
         }
         else
         {
@@ -120,7 +137,7 @@ void runBalancer()
         }
 
         stepper.setSpeed(metersToSteps(desiredVelocity));
-        previousMicros = now;
+        lastBalancerTickMicros = now;
     }
 
     stepper.runSpeed();
