@@ -31,9 +31,26 @@ void calibratePosition()
     stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
 }
 
-IRAM_ATTR void tickEncoder()
+float encoderTicksToRadians(long encoderTicks)
+{
+    return wrapPlusMinusPi(encoderTicks / ENCODER_TICKS_PER_REV * TWO_PI);
+}
+
+IRAM_ATTR void onEncoderPulse()
 {
     encoder.tick();
+    
+    static unsigned long prevTickMicros = 0;
+    static float lastTheta = THETA_0;
+
+    unsigned long now = micros();
+    long encoderPos = encoder.getPosition();
+
+    X.theta = encoderTicksToRadians(encoderPos);
+    X.omega = (X.theta - lastTheta) * 1000000.0f / (now - prevTickMicros);
+
+    lastTheta = X.theta;
+    prevTickMicros = now;
 }
 
 void initializeBalancer()
@@ -41,8 +58,8 @@ void initializeBalancer()
     pinMode(TACTILE_PIN, INPUT_PULLUP);
 
     // Encoder ticking interrupts
-    attachInterrupt(digitalPinToInterrupt(ENC_PIN_1), tickEncoder, CHANGE);
-    attachInterrupt(digitalPinToInterrupt(ENC_PIN_2), tickEncoder, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(ENC_PIN_1), onEncoderPulse, CHANGE);
+    attachInterrupt(digitalPinToInterrupt(ENC_PIN_2), onEncoderPulse, CHANGE);
 
     stepper.setPinsInverted(IS_STEPPER_INVERTED);
     stepper.setMaxSpeed(metersToSteps(MAX_SPEED_MPS));
@@ -67,18 +84,6 @@ inline float wrapPlusMinusPi(float angleRads)
     return angleRads + ((angleRads > 0) ? -PI : PI);
 }
 
-void refreshMeasurements(unsigned long deltaTimeMicros)
-{
-    static float lastTheta = THETA_0;
-
-    X.x = stepsToMeters(stepper.currentPosition());
-    X.v = stepsToMeters(stepper.speed());
-    X.theta = wrapPlusMinusPi(encoder.getPosition() / ENCODER_TICKS_PER_REV * TWO_PI);
-    X.omega = (X.theta - lastTheta) * 1000000.0f / deltaTimeMicros;
-
-    lastTheta = X.theta;
-}
-
 void runBalancer()
 {
     static float desiredVelocity = 0;
@@ -89,7 +94,8 @@ void runBalancer()
 
     if (deltaTimeMicros > ACTUATION_DELAY_MICROS)
     {
-        refreshMeasurements(deltaTimeMicros);
+        X.x = stepsToMeters(stepper.currentPosition());
+        X.v = stepsToMeters(stepper.speed());
 
         float distFromCenter = fabs(stepsToMeters(stepper.currentPosition()) - CENTER_POS_M);
         if (distFromCenter > FREE_SPACE_M / 2)
