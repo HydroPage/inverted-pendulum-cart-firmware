@@ -31,6 +31,12 @@ void calibratePosition()
     stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
 }
 
+inline float wrapPlusMinusPi(float angleRads)
+{
+    angleRads = fmod(angleRads + PI, TWO_PI) - PI;
+    return angleRads + ((angleRads > 0) ? -PI : PI);
+}
+
 float encoderTicksToRadians(long encoderTicks)
 {
     return wrapPlusMinusPi(encoderTicks / ENCODER_TICKS_PER_REV * TWO_PI);
@@ -40,17 +46,26 @@ IRAM_ATTR void onEncoderPulse()
 {
     encoder.tick();
     
+    static long prevEncoderPos = 0;
     static unsigned long prevTickMicros = 0;
-    static float lastTheta = THETA_0;
 
-    unsigned long now = micros();
     long encoderPos = encoder.getPosition();
 
-    X.theta = encoderTicksToRadians(encoderPos);
-    X.omega = (X.theta - lastTheta) * 1000000.0f / (now - prevTickMicros);
+    if (encoderPos != prevEncoderPos)
+    {
+        unsigned long now = micros();
 
-    lastTheta = X.theta;
-    prevTickMicros = now;
+        X.theta = encoderTicksToRadians(encoderPos);
+        float prevTheta = encoderTicksToRadians(prevEncoderPos);
+
+        X.x = stepsToMeters(stepper.currentPosition());
+        X.v = stepsToMeters(stepper.speed());
+        X.omega = (X.theta - prevTheta) * 1000000.0f / (now - prevTickMicros);
+        prevEncoderPos = encoderPos;
+        prevTickMicros = now;
+
+        // Serial.println(X.omega);
+    }
 }
 
 void initializeBalancer()
@@ -78,12 +93,6 @@ inline float clampMag(float val, float maxAbs)
     return (val > 0) ? min(maxAbs, val) : max(-maxAbs, val);
 }
 
-inline float wrapPlusMinusPi(float angleRads)
-{
-    angleRads = fmod(angleRads + PI, TWO_PI) - PI;
-    return angleRads + ((angleRads > 0) ? -PI : PI);
-}
-
 void runBalancer()
 {
     static float desiredVelocity = 0;
@@ -94,9 +103,6 @@ void runBalancer()
 
     if (deltaTimeMicros > ACTUATION_DELAY_MICROS)
     {
-        X.x = stepsToMeters(stepper.currentPosition());
-        X.v = stepsToMeters(stepper.speed());
-
         float distFromCenter = fabs(stepsToMeters(stepper.currentPosition()) - CENTER_POS_M);
         if (distFromCenter > FREE_SPACE_M / 2)
         {
