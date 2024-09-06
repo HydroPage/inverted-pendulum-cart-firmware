@@ -8,7 +8,7 @@
 #define STEPS_PER_M (STEPS_IN_TRACK / TRACK_LENGTH_M)
 #define CENTER_POS_M (TRACK_LENGTH_M / 2)
 #define FREE_SPACE_M 0.85f
-#define MAX_SPEED_MPS 0.5f
+#define MAX_SPEED_MPS 2.0f
 
     //    cart     encoder  misc
 #define M 0.108f + 0.135f + 0.020f  // Cart mass, kg

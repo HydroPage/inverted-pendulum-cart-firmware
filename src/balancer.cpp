@@ -31,10 +31,12 @@ void calibratePosition()
     stepper.runToNewPosition(metersToSteps(CENTER_POS_M));
 }
 
-inline float wrapPlusMinusPi(float angleRads)
+float wrapPlusMinusPi(float angleRads)
 {
-    angleRads = fmod(angleRads + PI, TWO_PI) - PI;
-    return angleRads + ((angleRads > 0) ? -PI : PI);
+    angleRads = fmod(angleRads + PI, TWO_PI);
+    if (angleRads < 0)
+        angleRads += TWO_PI;
+    return angleRads - PI;
 }
 
 float encoderTicksToRadians(long encoderTicks)
@@ -42,14 +44,19 @@ float encoderTicksToRadians(long encoderTicks)
     return wrapPlusMinusPi(encoderTicks / ENCODER_TICKS_PER_REV * TWO_PI);
 }
 
+float radiansToEncoderTicks(float rads)
+{
+    return rads / TWO_PI * ENCODER_TICKS_PER_REV;
+}
+
 IRAM_ATTR void onEncoderPulse()
 {
     encoder.tick();
     
-    static long prevEncoderPos = 0;
+    static long prevEncoderPos = radiansToEncoderTicks(THETA_0);
     static unsigned long prevTickMicros = 0;
 
-    long encoderPos = encoder.getPosition();
+    long encoderPos = encoder.getPosition() - radiansToEncoderTicks(THETA_0);
 
     if (encoderPos != prevEncoderPos)
     {
@@ -64,8 +71,6 @@ IRAM_ATTR void onEncoderPulse()
 
         prevEncoderPos = encoderPos;
         prevTickMicros = now;
-
-        // Serial.println(X.omega);
     }
 }
 
@@ -117,8 +122,8 @@ void runBalancer()
         }
         else if (fabs(X.theta) > LQR_THRESHOLD_RADS)
         {
-            if (digitalRead(TACTILE_PIN) == LOW)
-                desiredVelocity = 0;
+            // if (digitalRead(TACTILE_PIN) == LOW)
+            //     desiredVelocity = 0;
 
             float swingupAccel = 1.0f;
             if (X.omega * cosf(X.theta) < 0)
